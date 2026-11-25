@@ -134,11 +134,11 @@ M.setup = function()
 
 	local dap = require("dap")
 
-	-- Configure codelldb adapter for Zig (using executable mode for better reliability)
-	dap.adapters.codelldb = {
+	-- Apple's LLDB embeds Python 3.9, so use the Zig 0.13-compatible formatters.
+	local zig_lldb_printers = vim.fn.expand("~/dotfiles/configs/lldb/lldb_pretty_printers.py")
+	dap.adapters.lldb = {
 		type = "executable",
-		command = vim.fn.stdpath("data") .. "/mason/bin/codelldb",
-		-- On Windows, you may need: detached = false,
+		command = "/Library/Developer/CommandLineTools/usr/bin/lldb-dap",
 	}
 
 	-- Zig debug configurations
@@ -146,8 +146,13 @@ M.setup = function()
 		-- Build → pick exe → debug
 		{
 			name = "Build & Launch",
-			type = "codelldb",
+			type = "lldb",
 			request = "launch",
+			preRunCommands = {
+				"command script import " .. zig_lldb_printers,
+				"type category enable zig",
+				"type category enable zig.std",
+			},
 			program = function()
 				local co = coroutine.running()
 				local result
@@ -173,8 +178,13 @@ M.setup = function()
 		-- Launch existing executable
 		{
 			name = "Launch (no build)",
-			type = "codelldb",
+			type = "lldb",
 			request = "launch",
+			preRunCommands = {
+				"command script import " .. zig_lldb_printers,
+				"type category enable zig",
+				"type category enable zig.std",
+			},
 			program = function()
 				local co = coroutine.running()
 				local result
@@ -194,8 +204,13 @@ M.setup = function()
 		-- Build & debug tests
 		{
 			name = "Build & Test",
-			type = "codelldb",
+			type = "lldb",
 			request = "launch",
+			preRunCommands = {
+				"command script import " .. zig_lldb_printers,
+				"type category enable zig",
+				"type category enable zig.std",
+			},
 			program = function()
 				local co = coroutine.running()
 				local result
@@ -216,8 +231,13 @@ M.setup = function()
 		-- Attach to PID
 		{
 			name = "Attach to Process",
-			type = "codelldb",
+			type = "lldb",
 			request = "attach",
+			initCommands = {
+				"command script import " .. zig_lldb_printers,
+				"type category enable zig",
+				"type category enable zig.std",
+			},
 			pid = require("dap.utils").pick_process,
 			cwd = "${workspaceFolder}",
 		},
