@@ -13,7 +13,7 @@ vim.o.ignorecase = true
 vim.o.smartcase = true
 
 
-vim.o.colorcolumn = "81" -- Highlight to column to see 80 char mark
+vim.o.colorcolumn = "70,81" -- Highlight columns to see 70 and 80 char marks
 
 -- indent with 4 tabs
 vim.opt.tabstop = 4

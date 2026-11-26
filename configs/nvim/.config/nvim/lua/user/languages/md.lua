@@ -21,7 +21,7 @@ M.lsps = {
     }
 }
 
-M.filetypes = { "markdown", "md", "mdx" }
+M.filetypes = { "markdown", "md", "mdx", "vimwiki" }
 M.treesitter_parsers = { "markdown", "markdown_inline" }
 
 M.formatters = {
@@ -46,17 +46,28 @@ M.setup = function()
     -- Custom function to open browser on macOS
     vim.g.mkdp_browserfunc = 'g:OpenMarkdownPreview'
     
-    -- Define the browser opening function (opens in Safari)
+    -- Define the browser opening function (uses the macOS default browser)
     vim.cmd([[
         function! g:OpenMarkdownPreview(url)
-            execute 'silent !open -a Safari ' . shellescape(a:url) . ' &'
+            execute 'silent !open ' . shellescape(a:url) . ' &'
             redraw!
         endfunction
     ]])
     
+    -- Use Netrw's directory explorer from Vimwiki buffers
+    vim.api.nvim_create_autocmd("FileType", {
+        pattern = "vimwiki",
+        callback = function(args)
+            vim.keymap.set("n", "-", "<Cmd>Ex<CR>", {
+                buffer = args.buf,
+                desc = "Open directory explorer",
+            })
+        end,
+    })
+
     -- Set up markdown files
     vim.api.nvim_create_autocmd("FileType", {
-        pattern = { "markdown", "md" },
+        pattern = { "markdown", "md", "vimwiki" },
         callback = function(args)
             vim.bo.commentstring = "<!-- %s -->"
             

@@ -1,0 +1,36 @@
+- name: Get zsh path
+  command: which zsh
+  changed_when: false
+  register: zsh_path
+  tags:
+    - settings
+    - shell
+
+- name: Get current user shell on macOS
+  command: "dscl . -read /Users/{{ the_user }} UserShell"
+  changed_when: false
+  register: current_user_shell
+  when: ansible_distribution == "MacOSX"
+  tags:
+    - settings
+    - shell
+
+- name: Change user shell to zsh on macOS
+  become: yes
+  command: "dscl . -create /Users/{{ the_user }} UserShell {{ zsh_path.stdout }}"
+  when:
+    - ansible_distribution == "MacOSX"
+    - zsh_path.stdout not in current_user_shell.stdout
+  tags:
+    - settings
+    - shell
+
+- name: Change user shell to zsh on Linux
+  become: yes
+  user:
+    name: "{{ the_user }}"
+    shell: "{{ zsh_path.stdout }}"
+  when: ansible_distribution != "MacOSX"
+  tags:
+    - settings
+    - shell

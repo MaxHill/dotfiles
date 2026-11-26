@@ -1,5 +1,12 @@
 vim.g.mapleader = " "
 vim.g.maplocalleader = " "
+vim.g.vimwiki_list = {
+	{
+		path = "~/Dropbox/wiki",
+		syntax = "markdown",
+		ext = "md",
+	},
+}
 require("user.options")
 require("user.types")
 
@@ -12,6 +19,7 @@ vim.pack.add({
 	{ src = "https://github.com/sainnhe/gruvbox-material" },
 	{ src = "https://github.com/echasnovski/mini.surround" },
 	{ src = "https://github.com/echasnovski/mini.comment" },
+	{ src = "https://github.com/vimwiki/vimwiki" },
 	{ src = "https://github.com/nvim-treesitter/nvim-treesitter" },
 	{ src = "https://github.com/Saghen/blink.cmp", version = "v1.6.0" },
 	{ src = "https://github.com/L3MON4D3/LuaSnip" },
@@ -266,6 +274,32 @@ vim.filetype.add({
 
 -- LSP
 -- -----------------------------
+local function set_inlay_hints(enabled, bufnr)
+	local ok = pcall(vim.lsp.inlay_hint.enable, enabled, { bufnr = bufnr })
+	if not ok then
+		ok = pcall(vim.lsp.inlay_hint.enable, bufnr, enabled)
+	end
+	if ok then
+		vim.b[bufnr].inlay_hints_enabled = enabled
+	end
+end
+
+local function inlay_hints_enabled(bufnr)
+	if vim.lsp.inlay_hint.is_enabled then
+		local ok, enabled = pcall(vim.lsp.inlay_hint.is_enabled, { bufnr = bufnr })
+		if ok then
+			return enabled
+		end
+
+		ok, enabled = pcall(vim.lsp.inlay_hint.is_enabled, bufnr)
+		if ok then
+			return enabled
+		end
+	end
+
+	return vim.b[bufnr].inlay_hints_enabled == true
+end
+
 -- Global defaults for all servers
 function on_attach(client, bufnr)
 	-- "grn" is mapped in Normal mode to vim.lsp.buf.rename()
@@ -281,12 +315,13 @@ function on_attach(client, bufnr)
 	vim.keymap.set("n", "<leader>ca", vim.lsp.buf.code_action, { buffer = bufnr, desc = "Code action" })
 	vim.keymap.set("n", "gl", vim.diagnostic.open_float, { desc = "[G]et [L]ine diagnostics" })
 
-	-- Enable inlay hints for servers that support them
+	-- Keep LSP inlay hints disabled by default; <leader>li toggles them on/off.
 	if client.server_capabilities.inlayHintProvider and vim.lsp.inlay_hint and vim.lsp.inlay_hint.enable then
-		local ok = pcall(vim.lsp.inlay_hint.enable, true, { bufnr = bufnr })
-		if not ok then
-			pcall(vim.lsp.inlay_hint.enable, bufnr, true)
-		end
+		vim.keymap.set("n", "<leader>li", function()
+			set_inlay_hints(not inlay_hints_enabled(bufnr), bufnr)
+		end, { buffer = bufnr, desc = "Toggle inlay hints" })
+
+		set_inlay_hints(false, bufnr)
 	end
 end
 
@@ -321,7 +356,7 @@ for _, language in pairs(languages) do
 			end
 
 			if lsp.mason_name then
-				mason_utils.install(lsp.mason_name)
+				mason_utils.install(lsp.mason_name, lsp.mason_version)
 			end
 
 			vim.lsp.enable(lsp.lsp_name)
@@ -409,6 +444,15 @@ dapui.setup({
 			size = 20,
 			position = "bottom",
 		},
+		-- Layout 3: Variables and debugger output in a right-side panel.
+		{
+			elements = {
+				{ id = "scopes", size = 0.6 },
+				{ id = "repl", size = 0.4 },
+			},
+			size = 0.5,
+			position = "right",
+		},
 	},
 })
 
@@ -426,10 +470,6 @@ dap.listeners.before.event_exited["dapui_config"] = function()
 end
 
 -- Keymaps
-vim.keymap.set("n", "<leader>du", function()
-	dapui.toggle()
-end, { noremap = true, silent = true, desc = "Toggle DAP UI" })
-
 vim.keymap.set({ "n", "v" }, "<leader>dw", function()
 	require("dapui").eval(nil, { enter = true })
 end, { noremap = true, silent = true, desc = "Add word under cursor to Watches" })
@@ -575,16 +615,26 @@ local function find_mise_root(path)
 	return config and vim.fs.dirname(config) or vim.fn.fnamemodify(path, ":p:h")
 end
 
-local function run_mise_task(task)
+local function run_mise_command(args)
 	local root = find_mise_root(vim.api.nvim_buf_get_name(0))
 	vim.cmd("belowright 15new")
-	vim.fn.termopen({ "mise", "-C", root, "run", task })
+	vim.fn.termopen(args(root))
 	vim.cmd.startinsert()
+end
+
+local function run_mise_task(task)
+	run_mise_command(function(root)
+		return { "mise", "-C", root, "run", task }
+	end)
 end
 
 vim.keymap.set("n", "<leader>o", ":update<CR> :source<CR>")
 vim.keymap.set("n", "<leader>x", ":make<CR>", { desc = "Run :make" })
-vim.keymap.set("n", "<leader>mb", ":make build<CR>", { desc = "Mise build" })
+vim.keymap.set("n", "<leader>mb", function()
+	run_mise_command(function(root)
+		return { "mise", "-C", root, "exec", "--", "zig", "build" }
+	end)
+end, { desc = "Mise Zig build" })
 vim.keymap.set("n", "<leader>mr", function()
 	run_mise_task("run")
 end, { desc = "Mise run" })
@@ -597,6 +647,15 @@ vim.keymap.set("x", "<leader>p", [["_dP]], { desc = "Paste without yank" })
 vim.keymap.set("n", "<leader>d", '"_d', { desc = "Delete without yank" })
 vim.keymap.set({ "n", "v", "x" }, "<leader>y", '"+y', { desc = "Copy to system clipboard" })
 vim.keymap.set({ "n", "v", "x" }, "<leader>d", '"+d', { desc = "Delete to system clipboard" })
+vim.keymap.set("n", "<leader>du", function()
+	local dapui = require("dapui")
+	if dapui.is_open() then
+		dapui.close()
+	else
+		local preferred_layout = dap_layout_map[vim.bo.filetype] or 1
+		dapui.open({ layout = preferred_layout })
+	end
+end, { desc = "Toggle DAP UI" })
 
 -- Move text
 vim.keymap.set("v", "J", ":m '>+1<CR>gv=gv", { desc = "Move selected up" })
@@ -623,7 +682,61 @@ vim.keymap.set("n", "<leader>lf", function()
 end, { desc = "Format buffer" })
 
 local telescope = require("telescope.builtin")
-vim.keymap.set("n", "<leader>sf", telescope.find_files, { desc = "[S]earch [F]iles" })
+
+local function find_files_near_current_buffer()
+	local current_file = vim.api.nvim_buf_get_name(0)
+	if current_file == "" then
+		telescope.find_files()
+		return
+	end
+
+	local cwd = (vim.uv or vim.loop).cwd()
+	local current_dir = vim.fs.dirname(vim.fs.normalize(current_file))
+	local current_parts = vim.split(current_dir, "/", { plain = true, trimempty = true })
+	local distance_cache = {}
+
+	local function directory_distance(path)
+		if distance_cache[path] then
+			return distance_cache[path]
+		end
+
+		local absolute_path = path:sub(1, 1) == "/" and path or (cwd .. "/" .. path)
+		local candidate_dir = vim.fs.dirname(vim.fs.normalize(absolute_path))
+		local candidate_parts = vim.split(candidate_dir, "/", { plain = true, trimempty = true })
+
+		local common = 0
+		for index = 1, math.min(#current_parts, #candidate_parts) do
+			if current_parts[index] ~= candidate_parts[index] then
+				break
+			end
+			common = index
+		end
+
+		local distance = (#current_parts - common) + (#candidate_parts - common)
+		distance_cache[path] = distance
+		return distance
+	end
+
+	local sorter = require("telescope").extensions.fzf.native_fzf_sorter({
+		case_mode = "smart_case",
+		fuzzy = true,
+	})
+	local fzf_score = sorter.scoring_function
+
+	sorter.scoring_function = function(self, prompt, line, ...)
+		local score = fzf_score(self, prompt, line, ...)
+		if score < 0 then
+			return score
+		end
+
+		local distance = math.min(directory_distance(line), 20)
+		return score * (1 + distance * 0.04)
+	end
+
+	telescope.find_files({ sorter = sorter })
+end
+
+vim.keymap.set("n", "<leader>sf", find_files_near_current_buffer, { desc = "[S]earch [F]iles" })
 vim.keymap.set("n", "<leader>sh", telescope.help_tags, { desc = "[S]earch [H]elp" })
 vim.keymap.set("n", "<leader>sg", telescope.live_grep, { desc = "[S]earch [G]rep" })
 vim.keymap.set("n", "<leader>sp", telescope.builtin, { desc = "[S]earch [P]ickers" })

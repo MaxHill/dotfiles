@@ -6,6 +6,7 @@ local M = {}
 M.lsps = {
 	{
 		mason_name = "zls",
+		mason_version = "0.17.0",
 		lsp_name = "zls",
 		config = {
 			root_markers = { "build.zig", "build.zig.zon", ".git" },
@@ -13,6 +14,9 @@ M.lsps = {
 	},
 }
 
+-- nvim-dap sends process output to its REPL; the DAP UI console element is
+-- only the integrated-terminal window, so prefer the REPL layout for Zig.
+M.dap_layout = 3
 M.filetypes = { "zig", "zon" }
 M.treesitter_parsers = { "zig" }
 
@@ -122,9 +126,6 @@ local zig_errorformat = table.concat({
 }, ",")
 
 M.setup = function()
-	local mason_utils = require("user.mason")
-	mason_utils.install("codelldb")
-
 	vim.api.nvim_create_autocmd("FileType", {
 		pattern = { "zig", "zon" },
 		callback = function()
@@ -134,7 +135,8 @@ M.setup = function()
 
 	local dap = require("dap")
 
-	-- Apple's LLDB embeds Python 3.9, so use the Zig 0.13-compatible formatters.
+	-- Use Apple's LLDB and a Zig 0.13-compatible formatter script. The latest
+	-- formatter requires Python 3.10 syntax, but Apple's LLDB embeds Python 3.9.
 	local zig_lldb_printers = vim.fn.expand("~/dotfiles/configs/lldb/lldb_pretty_printers.py")
 	dap.adapters.lldb = {
 		type = "executable",
@@ -148,10 +150,13 @@ M.setup = function()
 			name = "Build & Launch",
 			type = "lldb",
 			request = "launch",
+			console = "internalConsole",
 			preRunCommands = {
 				"command script import " .. zig_lldb_printers,
 				"type category enable zig",
 				"type category enable zig.std",
+				"settings set target.output-path /dev/stdout",
+				"settings set target.error-path /dev/stdout",
 			},
 			program = function()
 				local co = coroutine.running()
@@ -180,10 +185,13 @@ M.setup = function()
 			name = "Launch (no build)",
 			type = "lldb",
 			request = "launch",
+			console = "internalConsole",
 			preRunCommands = {
 				"command script import " .. zig_lldb_printers,
 				"type category enable zig",
 				"type category enable zig.std",
+				"settings set target.output-path /dev/stdout",
+				"settings set target.error-path /dev/stdout",
 			},
 			program = function()
 				local co = coroutine.running()
@@ -206,10 +214,13 @@ M.setup = function()
 			name = "Build & Test",
 			type = "lldb",
 			request = "launch",
+			console = "internalConsole",
 			preRunCommands = {
 				"command script import " .. zig_lldb_printers,
 				"type category enable zig",
 				"type category enable zig.std",
+				"settings set target.output-path /dev/stdout",
+				"settings set target.error-path /dev/stdout",
 			},
 			program = function()
 				local co = coroutine.running()

@@ -1,0 +1,58 @@
+# Git
+alias ga='git add'
+alias gai='git add -p'
+alias gaa='git add --all'
+alias gcm='git checkout master'
+alias gco='git checkout'
+alias glg='git log --graph --pretty=format:"%Cred%h%Creset -%C(yellow)%d%Creset %s %Cgreen(%cr)%C(bold blue)<%an>%Creset" --abbrev-commit'
+alias gnb='git checkout master && git checkout -b'
+alias gst='git status'
+alias nah='git reset HEAD --hard && git clean -df'
+alias clean='git branch -d $(git branch --merged=master | grep -v master) && git fetch --prune'
+
+# Shortcuts
+alias d=docker
+alias dc='docker compose'
+alias j=just
+alias copySsh='pbcopy < ~/.ssh/id_ed25519.pub'
+alias aliases='${EDITOR:-nvim} ~/dotfiles/configs/zsh/.config/zsh/aliases'
+alias dotfiles='cd ~/dotfiles'
+alias hosts='sudo vim /etc/hosts'
+alias notes='cd ~/Dropbox/Notes'
+alias code='cd ~/code'
+alias notes2='cd ~/Library/Mobile Documents/iCloud~md~obsidian/Documents/Notes'
+alias ls='ls -lhG'
+alias lsal='ls -lhAG'
+alias rm=trash
+alias cat=bat
+alias vim=nvim
+alias r='pm run'
+
+fr() {
+    echo 'Reloading Zsh config...'
+    source ~/.zshrc
+}
+
+kp() {
+    [[ -n "$1" ]] || { echo 'Usage: kp PORT' >&2; return 2; }
+    local pids
+    pids=$(lsof -ti "tcp:$1") || return
+    [[ -n "$pids" ]] && kill $pids
+}
+
+pm() {
+    local dir=$PWD
+    while [[ "$dir" != / ]]; do
+        if [[ -f "$dir/pnpm-lock.yaml" ]]; then pnpm "$@"; return
+        elif [[ -f "$dir/yarn.lock" ]]; then yarn "$@"; return
+        elif [[ -f "$dir/package-lock.json" ]]; then npm "$@"; return
+        elif [[ -f "$dir/package.json" ]]; then
+            echo 'No lock file found. Using npm as default.'
+            npm "$@"
+            return
+        fi
+        dir=${dir:h}
+    done
+    echo 'No package.json found in current or parent directories.'
+    return 1
+}

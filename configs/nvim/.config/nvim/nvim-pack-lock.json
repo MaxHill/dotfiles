@@ -78,6 +78,10 @@
       "rev": "d7f9461727751fb07f82011051338a9aba07581d",
       "src": "https://github.com/danymat/neogen"
     },
+    "neogit": {
+      "rev": "43ea1a0854052e583f647e0b35879f0158a70a78",
+      "src": "https://github.com/NeogitOrg/neogit"
+    },
     "nvim-dap": {
       "rev": "a479e25ed5b5d331fb46ee4b9e160ff02ac64310",
       "src": "https://github.com/mfussenegger/nvim-dap"
@@ -141,6 +145,10 @@
     "vim-tmux-navigator": {
       "rev": "e41c431a0c7b7388ae7ba341f01a0d217eb3a432",
       "src": "https://github.com/christoomey/vim-tmux-navigator"
+    },
+    "vimwiki": {
+      "rev": "a54a3002e229c4b43d69ced170ff77663a5b2c40",
+      "src": "https://github.com/vimwiki/vimwiki"
     }
   }
 }

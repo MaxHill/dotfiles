@@ -1,5 +1,6 @@
 ---@class LspConfig
 ---@field mason_name? string Name of the LSP package in Mason
+---@field mason_version? string Exact Mason package version to install
 ---@field lsp_name string Name of the LSP server
 ---@field config? table LSP configuration table
 

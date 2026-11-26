@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if ! command -v aerospace >/dev/null 2>&1; then
+  osascript -e 'display alert "AeroSpace organizer could not run" message "The aerospace CLI is not installed or is not in PATH. Install the CLI from the AeroSpace release (the bin/aerospace file), then try again."'
+  exit 127
+fi
+
+# Re-run the configured app-to-workspace rules for every window AeroSpace knows about.
+status=0
+output="$(aerospace run-callback --for-every-window on-window-detected 2>&1)" || status=$?
+
+# Re-running a rule on a window already in its target workspace is normal.
+unexpected="$(printf '%s\n' "$output" | grep -vE "^Window '[^']+' already belongs to workspace '[^']+'[.] Tip: use --fail-if-noop to exit with non-zero code$" | sed '/^[[:space:]]*$/d' || true)"
+if [[ -n "$unexpected" ]]; then
+  printf '%s\n' "$unexpected" >&2
+  exit "$status"
+fi
+
+osascript -e 'display notification "Open windows were checked against your workspace rules." with title "AeroSpace organizer"'

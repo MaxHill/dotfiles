@@ -18,10 +18,23 @@
     - brew
     - brew-tap
 
+- name: Trust installed third-party Homebrew formulae
+  command: >-
+    brew trust --formula
+    jesseduffield/lazygit/lazygit
+    maxhill/tap/get-calendar-events
+    oven-sh/bun/bun
+  changed_when: false
+  check_mode: false
+  tags:
+    - dependencies
+    - brew
+    - brew-trust
+
 - name: Install packages with brew
   community.general.homebrew:
     name:
-      - "mprocs" 
+      - "dekit" # Process manager (renamed from mprocs)
       - "dbmate"
       - "trash" # rm, but put in the trash rather than completely delete
       - "bat" # better cat
@@ -36,6 +49,7 @@
       - "wget" # internet file retriever
       - "fnm" # Fast Node version manager
       - "jq" # Json formatter
+      - "pyqt@6" # qutebrowser Qt runtime
       - "curl" # Later curl version
       - "fzf" # Commandline fuzzy finder
       - "awscli"
@@ -106,20 +120,30 @@
     - brew-install
 
 
+- name: Trust AeroSpace Homebrew cask
+  command: brew trust --cask nikitabobko/tap/aerospace
+  changed_when: false
+  check_mode: false
+  when: ansible_distribution == "MacOSX"
+  tags:
+    - dependencies
+    - brew
+    - brew-trust
+
 - name: Install applications with brew
   community.general.homebrew_cask:
     name:
       - "1password-cli" # Manage 1password
-      # Applications
-      - "alacritty"
-      # Ghostty
+      # Applications (Alacritty's cask is disabled by Homebrew's Gatekeeper policy)
+      # Ghostty is the supported terminal installed by this setup.
       - "ghostty"
       # Fonts
       - "font-fira-code-nerd-font"
       - "font-hack-nerd-font"
       - "font-jetbrains-mono-nerd-font"
-      # Docker
-      - "docker" 
+      - "font-maple-mono-nf"
+      # Docker Desktop is managed outside this playbook because Homebrew
+      # requires a force reinstall of this existing installation.
       # window manager
       - "nikitabobko/tap/aerospace"
     state: present
@@ -129,11 +153,4 @@
     - brew
     - brew-cask
 
-- name: Uninstall dotnet packages from brew (now managed by mise)
-  shell: brew uninstall --ignore-dependencies dotnet dotnet@6 dotnet@8 dotnet@9 dotnet-sdk6 dotnet-sdk6-0-400 dotnet-sdk8 dotnet-sdk8-0-400 2>/dev/null || true
-  when: ansible_distribution == "MacOSX"
-  tags:
-    - dependencies
-    - brew
-    - brew-cleanup
-    - dotnet-migration
+

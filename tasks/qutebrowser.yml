@@ -1,0 +1,168 @@
+# The Homebrew cask is disabled because its upstream binary is not notarized.
+# Run qutebrowser from PyPI using Homebrew's Qt/PyQt, wrapped in a local app
+# bundle so Launch Services and AeroSpace can identify it consistently.
+- name: Get Homebrew prefix for qutebrowser
+  ansible.builtin.command: brew --prefix
+  register: qutebrowser_brew_prefix
+  changed_when: false
+  when: ansible_distribution == "MacOSX"
+  tags:
+    - dependencies
+    - qutebrowser
+
+- name: Check qutebrowser virtual environment Qt support
+  ansible.builtin.command:
+    cmd: "{{ ansible_env.HOME }}/.local/share/qutebrowser/venv/bin/python -c 'import PyQt6'"
+  register: qutebrowser_qt_check
+  changed_when: false
+  failed_when: false
+  when: ansible_distribution == "MacOSX"
+  tags:
+    - dependencies
+    - qutebrowser
+
+- name: Remove qutebrowser virtual environment without PyQt6
+  ansible.builtin.file:
+    path: "{{ ansible_env.HOME }}/.local/share/qutebrowser/venv"
+    state: absent
+  when:
+    - ansible_distribution == "MacOSX"
+    - qutebrowser_qt_check.rc != 0
+  tags:
+    - dependencies
+    - qutebrowser
+
+- name: Create qutebrowser virtual environment with Homebrew Python
+  ansible.builtin.command:
+    cmd: "{{ qutebrowser_brew_prefix.stdout }}/bin/python3 -m venv --system-site-packages {{ ansible_env.HOME }}/.local/share/qutebrowser/venv"
+    creates: "{{ ansible_env.HOME }}/.local/share/qutebrowser/venv/bin/python"
+  when: ansible_distribution == "MacOSX"
+  tags:
+    - dependencies
+    - qutebrowser
+
+- name: Check installed qutebrowser Python package version
+  ansible.builtin.command:
+    cmd: >-
+      {{ ansible_env.HOME }}/.local/share/qutebrowser/venv/bin/python
+      -c "from importlib.metadata import version; print(version('qutebrowser'))"
+  register: qutebrowser_package_version
+  changed_when: false
+  failed_when: false
+  when: ansible_distribution == "MacOSX"
+  tags:
+    - dependencies
+    - qutebrowser
+
+- name: Install qutebrowser from PyPI
+  ansible.builtin.command:
+    argv:
+      - "{{ ansible_env.HOME }}/.local/share/qutebrowser/venv/bin/python"
+      - -m
+      - pip
+      - install
+      - qutebrowser==3.7.0
+  when:
+    - ansible_distribution == "MacOSX"
+    - qutebrowser_package_version.rc != 0 or qutebrowser_package_version.stdout | trim != '3.7.0'
+  changed_when: true
+  tags:
+    - dependencies
+    - qutebrowser
+
+- name: Check for existing dotfiles qutebrowser app marker
+  ansible.builtin.stat:
+    path: "{{ ansible_env.HOME }}/Applications/qutebrowser.app/Contents/.dotfiles-python-app"
+  register: qutebrowser_app_marker
+  when: ansible_distribution == "MacOSX"
+  tags:
+    - dependencies
+    - qutebrowser
+
+- name: Remove non-Python qutebrowser app bundle
+  ansible.builtin.file:
+    path: "{{ ansible_env.HOME }}/Applications/qutebrowser.app"
+    state: absent
+  when:
+    - ansible_distribution == "MacOSX"
+    - not qutebrowser_app_marker.stat.exists
+  tags:
+    - dependencies
+    - qutebrowser
+
+- name: Create qutebrowser app bundle directory
+  ansible.builtin.file:
+    path: "{{ ansible_env.HOME }}/Applications/qutebrowser.app/Contents/MacOS"
+    state: directory
+    mode: '0755'
+  when: ansible_distribution == "MacOSX"
+  tags:
+    - dependencies
+    - qutebrowser
+
+- name: Install qutebrowser app executable wrapper
+  ansible.builtin.copy:
+    dest: "{{ ansible_env.HOME }}/Applications/qutebrowser.app/Contents/MacOS/qutebrowser"
+    content: |
+      #!/bin/sh
+      exec "$HOME/.local/share/qutebrowser/venv/bin/qutebrowser" "$@"
+    mode: '0755'
+  when: ansible_distribution == "MacOSX"
+  tags:
+    - dependencies
+    - qutebrowser
+
+- name: Install qutebrowser app metadata
+  ansible.builtin.copy:
+    dest: "{{ ansible_env.HOME }}/Applications/qutebrowser.app/Contents/Info.plist"
+    content: |
+      <?xml version="1.0" encoding="UTF-8"?>
+      <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+      <plist version="1.0">
+      <dict>
+        <key>CFBundleExecutable</key><string>qutebrowser</string>
+        <key>CFBundleIdentifier</key><string>org.qutebrowser.qutebrowser</string>
+        <key>CFBundleName</key><string>qutebrowser</string>
+        <key>CFBundlePackageType</key><string>APPL</string>
+        <key>CFBundleShortVersionString</key><string>3.7.0</string>
+        <key>LSMinimumSystemVersion</key><string>12.0</string>
+      </dict>
+      </plist>
+    mode: '0644'
+  when: ansible_distribution == "MacOSX"
+  tags:
+    - dependencies
+    - qutebrowser
+
+- name: Mark qutebrowser app as managed by dotfiles
+  ansible.builtin.file:
+    path: "{{ ansible_env.HOME }}/Applications/qutebrowser.app/Contents/.dotfiles-python-app"
+    state: touch
+    mode: '0644'
+  when: ansible_distribution == "MacOSX"
+  tags:
+    - dependencies
+    - qutebrowser
+
+- name: Link qutebrowser executable in local bin
+  ansible.builtin.file:
+    src: "{{ ansible_env.HOME }}/.local/share/qutebrowser/venv/bin/qutebrowser"
+    dest: "{{ ansible_env.HOME }}/.local/bin/qutebrowser"
+    state: link
+    force: true
+  when: ansible_distribution == "MacOSX"
+  tags:
+    - dependencies
+    - qutebrowser
+
+- name: Register qutebrowser app with Launch Services
+  ansible.builtin.command:
+    argv:
+      - /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
+      - -f
+      - "{{ ansible_env.HOME }}/Applications/qutebrowser.app"
+  changed_when: false
+  when: ansible_distribution == "MacOSX"
+  tags:
+    - dependencies
+    - qutebrowser
