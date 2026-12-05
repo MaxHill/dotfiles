@@ -27,7 +27,7 @@ vim.pack.add({
 	-- LSP
 	{ src = "https://github.com/neovim/nvim-lspconfig" },
 	{ src = "https://github.com/mason-org/mason.nvim" },
-	{ src = "https://github.com/Hoffs/omnisharp-extended-lsp.nvim" },
+	{ src = "https://github.com/seblyng/roslyn.nvim" },
 	-- Formatting
 	{ src = "https://github.com/stevearc/conform.nvim" },
 	-- DAP
@@ -153,6 +153,9 @@ local languages = {
 	require("user.languages.git"),
 }
 
+-- Roslyn.nvim adds Roslyn-specific LSP behavior and target selection.
+require("roslyn").setup({})
+
 -- Setup languages
 for _, language in pairs(languages) do
 	if type(language.setup) == "function" then
@@ -208,7 +211,12 @@ end
 
 -- Mason (needed for both LSP and formatters)
 -- -----------------------------
-require("mason").setup()
+require("mason").setup({
+	registries = {
+		"github:mason-org/mason-registry",
+		"github:Crashdummyy/mason-registry",
+	},
+})
 local mason_utils = require("user.mason")
 
 -- Conform (Formatting)
@@ -416,6 +424,7 @@ local dapui = require("dapui")
 
 -- Minimal UI setup from article
 dapui.setup({
+	wrap = true,
 	expand_lines = true,
 	controls = { enabled = false }, -- no extra play/step buttons
 	floating = { border = "rounded" },
@@ -423,56 +432,46 @@ dapui.setup({
 		max_type_length = 60,
 		max_value_lines = 200,
 	},
-	-- Layout 1: Default for most languages (console + scopes)
-	-- Layout 2: REPL-based for .NET, Go (repl + scopes)
+	-- Right sidebar: REPL above Scopes. Bottom panel: Watches.
 	layouts = {
-		-- Layout 1: Default (console-based output)
 		{
 			elements = {
-				{ id = "scopes", size = 0.6 }, -- 60% for variables
-				{ id = "console", size = 0.4 }, -- 40% for console output
-			},
-			size = 20,
-			position = "bottom",
-		},
-		-- Layout 2: REPL-based (for .NET, Go)
-		{
-			elements = {
-				{ id = "scopes", size = 0.6 }, -- 60% for variables
-				{ id = "repl", size = 0.4 }, -- 40% for REPL output
-			},
-			size = 20,
-			position = "bottom",
-		},
-		-- Layout 3: Variables and debugger output in a right-side panel.
-		{
-			elements = {
-				{ id = "scopes", size = 0.6 },
 				{ id = "repl", size = 0.4 },
+				{ id = "scopes", size = 0.6 },
 			},
-			size = 0.5,
+			size = 0.32,
 			position = "right",
+		},
+		{
+			elements = { { id = "watches", size = 1 } },
+			size = 10,
+			position = "bottom",
 		},
 	},
 })
 
--- Auto-open/close UI (layout based on language preference)
-dap.listeners.after.event_initialized["dapui_config"] = function()
-	local ft = vim.bo.filetype
-	local preferred_layout = dap_layout_map[ft] or 1 -- Default to layout 1 (console)
-	dapui.open({ layout = preferred_layout })
-end
-dap.listeners.before.event_terminated["dapui_config"] = function()
-	dapui.close()
-end
-dap.listeners.before.event_exited["dapui_config"] = function()
-	dapui.close()
-end
+-- Make wrapped DAP values easier to follow across visual lines.
+vim.api.nvim_create_autocmd({ "FileType", "WinEnter" }, {
+	pattern = { "dapui_*", "*" },
+	callback = function(event)
+		local bufnr = event.buf
+		if vim.bo[bufnr].filetype:match("^dapui_") then
+			vim.wo.wrap = true
+			vim.wo.linebreak = true
+			vim.wo.breakindent = true
+			vim.wo.showbreak = "↳ "
+		end
+	end,
+})
 
+-- Open both the right sidebar and bottom REPL for each debug session.
+dap.listeners.after.event_initialized["dapui_config"] = function()
+	dapui.open()
+end
 -- Keymaps
 vim.keymap.set({ "n", "v" }, "<leader>dw", function()
-	require("dapui").eval(nil, { enter = true })
-end, { noremap = true, silent = true, desc = "Add word under cursor to Watches" })
+	dapui.elements.watches.add()
+end, { noremap = true, silent = true, desc = "Add expression under cursor to Watches" })
 
 vim.keymap.set({ "n", "v" }, "<leader>dh", function()
 	require("dapui").eval()
@@ -648,13 +647,7 @@ vim.keymap.set("n", "<leader>d", '"_d', { desc = "Delete without yank" })
 vim.keymap.set({ "n", "v", "x" }, "<leader>y", '"+y', { desc = "Copy to system clipboard" })
 vim.keymap.set({ "n", "v", "x" }, "<leader>d", '"+d', { desc = "Delete to system clipboard" })
 vim.keymap.set("n", "<leader>du", function()
-	local dapui = require("dapui")
-	if dapui.is_open() then
-		dapui.close()
-	else
-		local preferred_layout = dap_layout_map[vim.bo.filetype] or 1
-		dapui.open({ layout = preferred_layout })
-	end
+	require("dapui").toggle()
 end, { desc = "Toggle DAP UI" })
 
 -- Move text
@@ -736,6 +729,7 @@ local function find_files_near_current_buffer()
 	telescope.find_files({ sorter = sorter })
 end
 
+vim.keymap.set("n", "<leader>ss", telescope.lsp_dynamic_workspace_symbols, { desc = "[S]earch [S]ymbols" })
 vim.keymap.set("n", "<leader>sf", find_files_near_current_buffer, { desc = "[S]earch [F]iles" })
 vim.keymap.set("n", "<leader>sh", telescope.help_tags, { desc = "[S]earch [H]elp" })
 vim.keymap.set("n", "<leader>sg", telescope.live_grep, { desc = "[S]earch [G]rep" })

@@ -6,61 +6,23 @@ local M = {}
 -- Prefer REPL layout for C# debugging
 M.dap_layout = 2
 
-require("omnisharp_extended")
-
 M.lsps = {
     {
-        mason_name = "omnisharp",
-        lsp_name = "omnisharp",
+        mason_name = "roslyn",
+        lsp_name = "roslyn",
         config = {
-            cmd = { "omnisharp", "--languageserver", "--hostPID", tostring(vim.fn.getpid()) },
-            root_markers = { "*.csproj", "*.sln", ".git" },
-            filetypes = { "cs" },
-            -- Custom on_attach to disable semantic tokens
-            on_attach = function(client, bufnr)
-                -- Disable semantic tokens to prevent flickering with Tree-sitter highlights
-                client.server_capabilities.semanticTokensProvider = nil
-                
-                -- Call the global on_attach (will be set in init.lua)
-                if _G.default_on_attach then
-                    _G.default_on_attach(client, bufnr)
-                end
-            end,
-            handlers = {
-                ["textDocument/definition"] = function(...)
-                    return require("omnisharp_extended").definition_handler(...)
-                end,
-                ["textDocument/typeDefinition"] = function(...)
-                    return require("omnisharp_extended").type_definition_handler(...)
-                end,
-                ["textDocument/references"] = function(...)
-                    return require("omnisharp_extended").references_handler(...)
-                end,
-                ["textDocument/implementation"] = function(...)
-                    return require("omnisharp_extended").implementation_handler(...)
-                end,
+            -- Mason's `roslyn` package requires logging options that the
+            -- roslyn.nvim default command does not pass.
+            cmd = {
+                vim.fn.stdpath("data") .. "/mason/bin/roslyn",
+                "--stdio",
+                "--logLevel",
+                "Information",
+                "--extensionLogDirectory",
+                vim.fn.stdpath("log") .. "/roslyn",
             },
-            init_options = {
-                useModernNet = true,
-            },
-            settings = {
-                FormattingOptions = {
-                    EnableEditorConfigSupport = true,
-                    OrganizeImports = true,
-                },
-                MsBuild = {
-                    LoadProjectsOnDemand = false,
-                },
-                RoslynExtensionsOptions = {
-                    EnableAnalyzersSupport = true,
-                    EnableImportCompletion = true,
-                    AnalyzeOpenDocumentsOnly = false,
-                },
-                Sdk = {
-                    IncludePrereleases = true,
-                }
-            }
-        }
+        },
+
     }
 }
 

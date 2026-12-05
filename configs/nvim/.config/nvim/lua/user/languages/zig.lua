@@ -155,8 +155,6 @@ M.setup = function()
 				"command script import " .. zig_lldb_printers,
 				"type category enable zig",
 				"type category enable zig.std",
-				"settings set target.output-path /dev/stdout",
-				"settings set target.error-path /dev/stdout",
 			},
 			program = function()
 				local co = coroutine.running()
@@ -190,8 +188,6 @@ M.setup = function()
 				"command script import " .. zig_lldb_printers,
 				"type category enable zig",
 				"type category enable zig.std",
-				"settings set target.output-path /dev/stdout",
-				"settings set target.error-path /dev/stdout",
 			},
 			program = function()
 				local co = coroutine.running()
@@ -219,8 +215,6 @@ M.setup = function()
 				"command script import " .. zig_lldb_printers,
 				"type category enable zig",
 				"type category enable zig.std",
-				"settings set target.output-path /dev/stdout",
-				"settings set target.error-path /dev/stdout",
 			},
 			program = function()
 				local co = coroutine.running()
