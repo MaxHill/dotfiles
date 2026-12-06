@@ -1,0 +1,10 @@
+{
+  "concurrency": 4,
+  "maxTasks": 8,
+  "maxSpawns": 32,
+  "maxTurns": 20,
+  "timeoutMs": 600000,
+  "outputBytes": 16384,
+  "webExtension": "git/github.com/MaxHill/pi-web-tools/index.ts",
+  "gitExtension": "extensions/git-interceptor.ts"
+}
