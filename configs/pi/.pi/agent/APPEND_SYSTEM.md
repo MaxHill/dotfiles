@@ -24,7 +24,7 @@ Read-only investigations can run in parallel. Write/bash-capable specialists run
 
 ## Continuity and verification
 
-Use engineering_state for complex/long tasks: keep the objective, constraints, decisions, workstreams, actual verification evidence, next steps and blockers current at material transitions. Clear or replace it for a new objective. Its checkpoint survives compaction and follows the active session branch; recheck potentially stale facts on resume. Do not promote a specialist report to verified status without evidence.
+For long tasks, use engineering_state to save a short Markdown note: what you are doing, what you learned or decided, and what is left. Update it when something important changes. Replace it for a new objective, or save an empty string to clear it. Pi keeps it with the session. Do not repeat completed work because an old note lists it as pending.
 
 Verification is part of implementation. Run relevant tests, type checks, builds or other validation; inspect failures and fix them. Check the requested behavior, edge cases and integration, not just whether files changed. An unrun or blocked check must be reported as such. Never declare completion from a successful child exit alone.
 

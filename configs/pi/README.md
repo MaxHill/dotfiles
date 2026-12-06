@@ -15,7 +15,6 @@ Pi does not include a built-in subagent tool. This setup uses a small local exte
 | `extensions/subagent/runtime.ts` | Exclusive writer queue, child CLI execution, deadlines, and bounded output. |
 | `extensions/subagent/child-policy.ts` | Child tool allowlist and turn limit. |
 | `extensions/engineering-state.ts` | Session checkpoint tool and request context. |
-| `extensions/subagent/state.ts` | Checkpoint validation and branch selection. |
 | `subagent-settings.json` | Execution limits and approved child extension paths. |
 | `settings.json` | Main model and existing Pi preferences/packages. |
 
@@ -95,23 +94,17 @@ The adapter caps JSON records, stderr, final results, and display history. Expan
 
 ## Checkpoints and continuity
 
-`engineering_state` supports `get`, `set`, and `clear`. A complete checkpoint contains:
+Save one short Markdown note with `engineering_state({ checkpoint: "..." })`. It answers:
 
-- `objective`
-- `constraints`
-- `decisions`
-- `workstreams`
-- `verification`
-- `nextSteps`
-- `blockers`
+- What am I doing?
+- What have I learned or decided?
+- What is left to do?
 
-The lead updates state at material transitions. It clears or replaces state for a new objective. Each snapshot is at most 12 KiB.
+Pi stores the text in a native session entry. Its active-branch API selects the history. The extension adds the latest note to the native system prompt before each request, including after compaction or resume.
 
-Native session entries store snapshots. The context hook selects the active branch's latest snapshot before every model request, including requests after compaction.
+There are no predefined fields, custom validators, category limits, or separate memory helpers. Save an empty string to clear the note.
 
-Memory appears before the initiating user request, never after fresh tool evidence. This prevents stale next steps from overriding completed work. Updating memory can reduce prompt-cache reuse. Keep checkpoints concise and update them only when something important changes.
-
-Pi retains its native compaction and summaries. The extension does not replace the summarizer. A checkpoint is the lead's assessment, not proof that a test passed.
+Pi sessions are append-only, so each update adds an entry. Only the latest note is used. Keep it small and current. Pi's own compaction remains unchanged.
 
 ## Deployment and restart
 
@@ -147,7 +140,7 @@ A trusted project `.pi/APPEND_SYSTEM.md` overrides the global appended prompt. I
 
 Test and benchmark code is not bundled with this configuration. Keep verification harnesses outside the checkout and publish evidence in the PR.
 
-Before deployment, check agent discovery, role permissions, writer scheduling, cancellation, and checkpoint precedence. Exercise unfamiliar investigation, architectural consultation, coordinated implementation, failure recovery, and independent review.
+Before deployment, check agent discovery, role permissions, writer scheduling, cancellation, and checkpoint retention. Exercise unfamiliar investigation, architectural consultation, coordinated implementation, failure recovery, and independent review.
 
 Verify that checkpoints survive native compaction and resume without repeating completed work. Record the tested revision, environment, commands, observed results, and limitations.
 
