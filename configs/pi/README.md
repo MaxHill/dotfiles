@@ -143,62 +143,23 @@ pi --session <path-or-id> --model github-copilot/gpt-6.2-sol --thinking high
 
 A trusted project `.pi/APPEND_SYSTEM.md` overrides the global appended prompt. Include the lead guidance deliberately in such projects. This setup does not silently override project instructions.
 
-## Validation
+## Verification
 
-The deterministic tests cover discovery, delegation modes, permissions, writer scheduling, process limits, and checkpoint precedence.
+Test and benchmark code is not bundled with this configuration. Keep verification harnesses outside the checkout and publish evidence in the PR.
 
-Run deterministic checks from the dotfiles root:
+Before deployment, check agent discovery, role permissions, writer scheduling, cancellation, and checkpoint precedence. Exercise unfamiliar investigation, architectural consultation, coordinated implementation, failure recovery, and independent review.
 
-```sh
-PI_OFFLINE=1 node --test --test-force-exit configs/pi/tests/*.test.mjs
-PI_OFFLINE=1 node configs/pi/tests/typecheck.mjs
-PI_OFFLINE=1 node configs/pi/tests/deployment-smoke.mjs
-git diff --check
-```
+Verify that checkpoints survive native compaction and resume without repeating completed work. Record the tested revision, environment, commands, observed results, and limitations.
 
-The tests use the installed Pi host libraries and Node's test runner. `PI_TEST_PACKAGE` can specify another Pi package root. No test dependency installation is required. A `tsc` executable must be available.
+Live checks require access to the configured models and consume provider usage. `--offline` disables startup refreshes, not model calls or public web fetching.
 
-Discovery and deployment checks expect the Stow-linked user profile. Deployment and live checks also need access to the configured models.
-
-To sample cancellation responsiveness for 1, 10, and 50 known descendants:
-
-```sh
-node configs/pi/tests/cancellation-benchmark.mjs
-```
-
-Keep measurement output in the PR. Cancellation uses asynchronous process snapshots instead of blocking process checks per PID.
-
-Live tests consume authenticated provider usage:
-
-```sh
-PI_OFFLINE=1 node configs/pi/tests/model-smoke.mjs
-PI_OFFLINE=1 node configs/pi/tests/acceptance.mjs
-PI_OFFLINE=1 node configs/pi/tests/specialist-smoke.mjs
-PI_OFFLINE=1 node configs/pi/tests/permission-smoke.mjs
-```
-
-`--offline` disables startup catalog/package refreshes. It does not disable model calls or public web fetching.
-
-The acceptance runner creates disposable fixtures and local traces in a temporary directory. It prints the artifact path. Use `PI_ACCEPTANCE_SCENARIOS=A,C` to rerun selected scenarios. Set `PI_ACCEPTANCE_PRIOR_LAUNCHES` to include earlier calls in the test budget. The default prior count is zero.
-
-It checks completed specialist results, unchanged read-only fixtures, external utility behavior, and a failing test before the first mutation.
-Keyword hints are informational. Inspect the actual summaries to assess architectural reasoning and review quality. Set `PI_ACCEPTANCE_MODEL` to override the lead model.
-
-To test native compaction and resume on a copied acceptance session:
-
-```sh
-PI_OFFLINE=1 node configs/pi/tests/continuity-smoke.mjs <acceptance-artifacts>/sessions
-```
-
-Put live acceptance results and generated traces in the PR, not in code commits. Label the tested commit and environment.
-
-The checkpoint regression test guards against stale memory appearing after fresh tool evidence and prompting repeated investigation.
+Cancellation uses asynchronous process snapshots instead of blocking process checks per PID.
 
 ## Maintenance and boundaries
 
 To add a specialist, add an agent Markdown file with a clear purpose, provider-qualified model, thinking level, access, and explicit tools. Follow the existing handoff contract. Do not grant delegation tools to children.
 
-Upgrade Pi separately from extension packages. Review migration notes, then run the deterministic and deployment checks. Recheck model availability before changing assignments.
+Upgrade Pi separately from extension packages. Review migration notes, then verify discovery, permissions, and task behavior. Recheck model availability before changing assignments.
 
 No third-party orchestration package or new production dependency was installed. Pi's own update changed its dependency tree. Existing extension packages stayed at their working versions.
 
