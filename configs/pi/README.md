@@ -204,7 +204,11 @@ No third-party orchestration package or new production dependency was installed.
 
 This is tool isolation, not an OS sandbox. Pi and trusted extension code retain the user's filesystem and network access. Writers can execute shell commands outside the workstream if they disregard instructions.
 
-Process cleanup is best effort for known descendants on the tested macOS installation. A reparented process or a descendant created after the cancellation snapshot can escape that snapshot. Pipe cleanup prevents such a process from hanging the parent result. No detached process groups, Windows support claim, or containment guarantee is added.
+Process cleanup is best effort for known descendants on the tested macOS installation. A reparented process or a descendant created after the cancellation snapshot can escape that snapshot.
+
+An exited root with inherited pipes can retain the result until its deadline. Pipe cleanup then prevents an indefinite wait. Failed process snapshots reduce cleanup to the root process. The adapter does not guarantee that every descendant stopped.
+
+No detached process groups, Windows support claim, or containment guarantee is added.
 
 Writer exclusion applies within one lead process. It does not lock out unrelated Pi sessions or external programs. Do not mix opaque codemode scripts with concurrent main edits and specialist writes.
 
