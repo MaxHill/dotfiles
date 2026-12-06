@@ -28,23 +28,28 @@ export default function (pi: ExtensionAPI) {
   const activeJobs = new Set<Promise<unknown>>();
   const writerReservations = new Set<string>();
   const requestsWriter = (input: any, cwd: string) => {
-    const items = input.tasks?.length ? input.tasks : input.chain?.length ? input.chain : [{ agent: input.agent, cwd: input.cwd }];
-    return items.some((item: any) => {
-      const agent = discoverAgents(resolve(cwd, item.cwd ?? '.'), input.agentScope ?? 'user').agents.find(a => a.name === item.agent);
-      return agent ? policy(agent).writer : false;
-    });
+    try {
+      const items = input.tasks?.length ? input.tasks : input.chain?.length ? input.chain : [{ agent: input.agent, cwd: input.cwd }];
+      return items.some((item: any) => {
+        const agent = discoverAgents(resolve(cwd, item.cwd ?? '.'), input.agentScope ?? 'user').agents.find(a => a.name === item.agent);
+        return agent ? policy(agent).writer : false;
+      });
+    } catch { return true; } // Invalid sibling requests must not open a mutation window.
   };
   pi.on('session_shutdown', async () => { shuttingDown = true; lifecycle++; for (const controller of controllers) controller.abort(); await Promise.allSettled([...activeJobs]); writerReservations.clear(); });
   pi.on('tool_execution_end', event => { writerReservations.delete(event.toolCallId); });
   pi.on('tool_call', (event, ctx) => {
     if (event.toolName === 'subagent' && requestsWriter(event.input, ctx.cwd)) writerReservations.add(event.toolCallId);
+    const readTools = ['read', 'grep', 'find', 'ls', 'webfetch', 'websearch', 'subagent', 'engineering_state', 'codemode'];
+    const readOnlyHint = pi.getAllTools().find(t => t.name === event.toolName)?.annotations?.readOnlyHint;
+    // Nested codemode calls still pass through this guard with their actual tool names.
+    if (readTools.includes(event.toolName) || readOnlyHint === true) return;
     const branch = ctx.sessionManager.getBranch();
     const lastAssistant = [...branch].reverse().find((e: any) => e.type === 'message' && e.message.role === 'assistant') as any;
     const siblingWriter = lastAssistant?.message.content.some((p: any) => p.type === 'toolCall' && p.name === 'subagent' && requestsWriter(p.arguments, ctx.cwd));
-    const readTools = ['read', 'grep', 'find', 'ls', 'webfetch', 'websearch', 'subagent', 'engineering_state', 'codemode'];
-    const readOnlyHint = pi.getAllTools().find(t => t.name === event.toolName)?.annotations?.readOnlyHint;
-    if ((pendingWriters || writerReservations.size || siblingWriter) && !readTools.includes(event.toolName) && readOnlyHint !== true) return { block: true, reason: 'A specialist writer is outstanding or in this tool batch. Await its result before main-agent mutations.' };
+    if (pendingWriters || writerReservations.size || siblingWriter) return { block: true, reason: 'A specialist writer is outstanding or in this tool batch. Await its result before main-agent mutations.' };
   });
+  // Pi's tool-result hook supplies runtime error state for custom execute results.
   pi.on('tool_result', event => {
     if (event.toolName === 'subagent' && (event.details as any)?.isError) return { isError: true };
   });
@@ -68,7 +73,8 @@ export default function (pi: ExtensionAPI) {
       if (items.length > limits.maxTasks) return error(`Too many tasks: maximum ${limits.maxTasks} (chain included).`);
       const resolved = items.map(item => {
         const cwd = resolve(ctx.cwd, item.cwd ?? '.');
-        return { ...item, cwd, agentConfig: discoverAgents(cwd, scope).agents.find(a => a.name === item.agent) };
+        const discovery = discoverAgents(cwd, scope);
+        return { ...item, cwd, agentConfig: discovery.agents.find(a => a.name === item.agent), availableAgents: discovery.agents.map(a => a.name) };
       });
       try {
         for (const item of resolved) if (item.agentConfig) {
@@ -100,7 +106,7 @@ export default function (pi: ExtensionAPI) {
       const run = async (item: typeof resolved[number], index: number, previous = '') => {
         const result: any = { agent: item.agent, agentSource: item.agentConfig?.source ?? 'unknown', task: item.task, status: 'pending', exitCode: -1, messages: [], stderr: '', output: '', usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0, turns: 0 } };
         results[index] = result;
-        if (!item.agentConfig) { result.status = 'failed'; result.exitCode = 1; result.errorMessage = `Unknown agent: ${item.agent}`; return result; }
+        if (!item.agentConfig) { result.status = 'failed'; result.exitCode = 1; result.errorMessage = `Unknown agent: ${item.agent}. Scope: ${scope}. Available agents: ${item.availableAgents.join(', ') || 'none'}. Project agents require project/both scope and trust.`; return result; }
         const writer = policy(item.agentConfig).writer;
         if (writer) pendingWriters++;
         try {

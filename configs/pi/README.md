@@ -158,6 +158,16 @@ git diff --check
 
 The tests use the installed Pi host libraries and Node's test runner. `PI_TEST_PACKAGE` can specify another Pi package root. No test dependency installation is required. A `tsc` executable must be available.
 
+Discovery and deployment checks expect the Stow-linked user profile. Deployment and live checks also need access to the configured models.
+
+To sample cancellation responsiveness for 1, 10, and 50 known descendants:
+
+```sh
+node configs/pi/tests/cancellation-benchmark.mjs
+```
+
+Keep measurement output in the PR. Cancellation uses asynchronous process snapshots instead of blocking process checks per PID.
+
 Live tests consume authenticated provider usage:
 
 ```sh
@@ -169,7 +179,10 @@ PI_OFFLINE=1 node configs/pi/tests/permission-smoke.mjs
 
 `--offline` disables startup catalog/package refreshes. It does not disable model calls or public web fetching.
 
-The acceptance runner creates disposable fixtures and local traces in a temporary directory. It prints the artifact path. Use `PI_ACCEPTANCE_SCENARIOS=A,C` to rerun selected scenarios. Set `PI_ACCEPTANCE_PRIOR_LAUNCHES` to include earlier calls in the test budget.
+The acceptance runner creates disposable fixtures and local traces in a temporary directory. It prints the artifact path. Use `PI_ACCEPTANCE_SCENARIOS=A,C` to rerun selected scenarios. Set `PI_ACCEPTANCE_PRIOR_LAUNCHES` to include earlier calls in the test budget. The default prior count is zero.
+
+It checks completed specialist results, unchanged read-only fixtures, external utility behavior, and a failing test before the first mutation.
+Keyword hints are informational. Inspect the actual summaries to assess architectural reasoning and review quality. Set `PI_ACCEPTANCE_MODEL` to override the lead model.
 
 To test native compaction and resume on a copied acceptance session:
 

@@ -1,4 +1,4 @@
-import { spawn, execFileSync } from 'node:child_process';
+import { spawn, execFile } from 'node:child_process';
 import { existsSync, readFileSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -88,25 +88,27 @@ export class Scheduler {
   }
 }
 
-function processTree(root: number): Map<number, string> {
-  const found = new Map<number, string>();
-  try {
-    const rows = execFileSync('ps', ['-axo', 'pid=,ppid=,command='], { encoding: 'utf8', timeout: 2000 }).split('\n').flatMap(line => {
-      const m = line.trim().match(/^(\d+)\s+(\d+)\s+(.*)$/); return m ? [{ pid: +m[1], parent: +m[2], command: m[3] }] : [];
-    });
-    const ids = new Set([root]); let changed = true;
-    while (changed) { changed = false; for (const r of rows) if (ids.has(r.parent) && !ids.has(r.pid)) { ids.add(r.pid); changed = true; } }
-    for (const r of rows) if (ids.has(r.pid)) found.set(r.pid, r.command);
-  } catch { /* parent still receives a signal if ps is unavailable */ }
-  return found;
+interface ProcessIdentity { pid: number; parent: number; command: string }
+async function processSnapshot(): Promise<ProcessIdentity[]> {
+  const output = await new Promise<string>(resolveOutput => {
+    execFile('ps', ['-axo', 'pid=,ppid=,command='], { encoding: 'utf8', timeout: 1000, maxBuffer: 4 * 1024 * 1024 }, (error, stdout) => resolveOutput(error ? '' : stdout));
+  });
+  return output.split('\n').flatMap(line => {
+    const match = line.trim().match(/^(\d+)\s+(\d+)\s+(.*)$/);
+    return match ? [{ pid: +match[1], parent: +match[2], command: match[3] }] : [];
+  });
 }
-function signalTree(pids: Map<number, string>, signal: NodeJS.Signals) {
+async function processTree(root: number): Promise<Map<number, string>> {
+  const rows = await processSnapshot(), ids = new Set([root]);
+  let changed = true;
+  while (changed) { changed = false; for (const row of rows) if (ids.has(row.parent) && !ids.has(row.pid)) { ids.add(row.pid); changed = true; } }
+  return new Map(rows.filter(row => ids.has(row.pid)).map(row => [row.pid, row.command]));
+}
+async function signalTree(pids: Map<number, string>, signal: NodeJS.Signals) {
+  // One asynchronous identity snapshot per phase, not one blocking ps call per PID.
+  const current = new Map((await processSnapshot()).map(row => [row.pid, row.command]));
   for (const [pid, command] of [...pids].reverse()) {
-    try {
-      // Avoid killing a reused PID after escalation delay.
-      const current = execFileSync('ps', ['-p', String(pid), '-o', 'command='], { encoding: 'utf8', timeout: 1000 }).trim();
-      if (current === command) process.kill(pid, signal);
-    } catch { /* already exited */ }
+    try { if (current.get(pid) === command) process.kill(pid, signal); } catch { /* already exited */ }
   }
 }
 export interface ProcessResult { exitCode: number; reason?: string; stderr: string; elapsedMs: number }
@@ -117,26 +119,28 @@ export async function runProcess(command: string, args: string[], options: { cwd
   return new Promise(resolveResult => {
     const proc = spawn(command, args, { cwd: options.cwd, env: options.env ?? process.env, stdio: ['ignore', 'pipe', 'pipe'], shell: false });
     const decoder = new StringDecoder('utf8'); let buffer = '', stderr = '', reason: string | undefined, closed = false, code = 1, settled = false;
-    let escalation: ReturnType<typeof setTimeout> | undefined;
+    let cleanupPending = false;
     const lineLimit = options.maxLineBytes ?? 2 * 1024 * 1024;
     const finish = () => {
-      if (settled || !closed) return;
+      if (settled || !closed || cleanupPending) return;
       settled = true; clearTimeout(deadline); options.signal?.removeEventListener('abort', abort);
       resolveResult({ exitCode: reason ? 1 : code, reason, stderr, elapsedMs: Date.now() - started });
     };
     const stop = (why: string) => {
       if (reason || settled) return; reason = why;
-      const descendants = proc.pid ? processTree(proc.pid) : new Map();
-      if (proc.pid && !descendants.has(proc.pid)) { try { proc.kill('SIGTERM'); } catch {} }
-      signalTree(descendants, 'SIGTERM');
-      // Do not clear escalation on parent exit: descendants may still be alive.
-      escalation = setTimeout(() => {
-        signalTree(descendants, 'SIGKILL');
+      cleanupPending = true;
+      void (async () => {
+        const descendants = proc.pid ? await processTree(proc.pid) : new Map<number, string>();
+        if (proc.pid && !descendants.has(proc.pid)) { try { proc.kill('SIGTERM'); } catch {} }
+        await signalTree(descendants, 'SIGTERM');
+        // Keep escalation even after root exit: descendants may still be alive.
+        await new Promise(resolveDelay => setTimeout(resolveDelay, 1000));
+        await signalTree(descendants, 'SIGKILL');
         if (proc.exitCode === null && proc.signalCode === null) proc.kill('SIGKILL');
-        // Inherited pipes must not hold the orchestration promise open after root exit.
-        // Unknown/reparented descendants remain a documented best-effort boundary.
-        proc.stdout.destroy(); proc.stderr.destroy(); escalation = undefined; finish();
-      }, 1000);
+      })().catch(error => { reason += `; cleanup error: ${String(error)}`; }).finally(() => {
+        // A reparented process must not retain inherited pipes indefinitely.
+        proc.stdout.destroy(); proc.stderr.destroy(); cleanupPending = false; finish();
+      });
     };
     const abort = () => stop('Aborted');
     const deadline = setTimeout(() => stop('Timed out; outcome incomplete'), options.timeoutMs);
@@ -162,7 +166,7 @@ export async function runProcess(command: string, args: string[], options: { cwd
       buffer += decoder.end(); if (buffer.trim() && !reason) line(buffer);
       closed = true; code = exit ?? 1;
       if (signal) reason ||= `Terminated by ${signal}`;
-      if (!escalation) finish();
+      finish();
     });
     options.signal?.addEventListener('abort', abort, { once: true });
     if (options.signal?.aborted) abort();
