@@ -2,14 +2,20 @@
   "lastChangelogVersion": "1.5.0",
   "theme": "dark",
   "defaultProvider": "github-copilot",
-  "defaultModel": "gpt-6-luna",
-  "defaultThinkingLevel": "minimal",
+  "defaultModel": "gpt-6.2-sol",
+  "defaultThinkingLevel": "high",
   "enabledModels": [
+    "github-copilot/gpt-6.2-sol",
+    "github-copilot/claude-opus-5.5",
+    "github-copilot/claude-haiku-5.5",
     "github-copilot/gpt-6-luna",
     "github-copilot/gpt-6.1-sol",
     "github-copilot/claude-sonnet-5.5"
   ],
   "modelThinkingLevels": {
+    "github-copilot/gpt-6.2-sol": "high",
+    "github-copilot/claude-opus-5.5": "high",
+    "github-copilot/claude-haiku-5.5": "low",
     "github-copilot/gpt-6-luna": "minimal",
     "github-copilot/gpt-6.1-sol": "medium",
     "github-copilot/claude-sonnet-5.5": "medium"
